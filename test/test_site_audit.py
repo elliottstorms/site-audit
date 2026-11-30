@@ -197,5 +197,35 @@ class TestNoLeakedFileHandles(unittest.TestCase):
             "open(...) used without a context manager at: %r" % offenders)
 
 
+class TestSitemapMatch(unittest.TestCase):
+    """The sitemap check must treat a directory-index page as listed when the
+    sitemap carries its parent directory, for nested indexes as well as root.
+    """
+
+    def test_loc_to_path_strips_host_and_slashes(self):
+        self.assertEqual(sa.sitemap_loc_to_path("https://x.com/about.html"), "about.html")
+        self.assertEqual(sa.sitemap_loc_to_path("https://x.com/blog/"), "blog")
+        self.assertEqual(sa.sitemap_loc_to_path("http://x.com/"), "index.html")
+        self.assertEqual(sa.sitemap_loc_to_path("https://x.com"), "index.html")
+
+    def test_root_index_matches_bare_root_loc(self):
+        self.assertTrue(sa.sitemap_lists_page("index.html", {"index.html"}))
+
+    def test_plain_page_matches_stem_or_full(self):
+        self.assertTrue(sa.sitemap_lists_page("about.html", {"about"}))
+        self.assertTrue(sa.sitemap_lists_page("about.html", {"about.html"}))
+
+    def test_nested_index_matches_parent_dir_loc(self):
+        # The regression: page "blog/index.html", sitemap <loc>.../blog/</loc>
+        # normalizes to "blog" and must count as listed, not draw a warning.
+        self.assertTrue(sa.sitemap_lists_page("blog/index.html", {"blog"}))
+        self.assertTrue(sa.sitemap_lists_page("blog/index.html", {"blog/index.html"}))
+        self.assertTrue(sa.sitemap_lists_page("docs/guide/index.html", {"docs/guide"}))
+
+    def test_genuinely_absent_page_still_warns(self):
+        self.assertFalse(sa.sitemap_lists_page("blog/index.html", {"index.html", "about"}))
+        self.assertFalse(sa.sitemap_lists_page("pricing.html", {"index.html"}))
+
+
 if __name__ == "__main__":
     unittest.main()
