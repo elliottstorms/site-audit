@@ -203,6 +203,33 @@ def resolve_internal(target, site_dir):
     return False
 
 
+def sitemap_loc_to_path(loc):
+    """Reduce a <loc> URL to the comparison path the sitemap check uses:
+    scheme+host stripped, surrounding slashes removed, bare root -> index.html.
+    So https://host/blog/ -> "blog" and https://host/ -> "index.html".
+    """
+    path = re.sub(r"^https?://[^/]+", "", loc).strip("/")
+    return path or "index.html"
+
+
+def sitemap_lists_page(page, loc_paths):
+    """True iff a configured page is represented in the normalized sitemap locs.
+
+    A page served as a directory index is listed in the sitemap as its parent
+    directory, which sitemap_loc_to_path reduces to "index.html" for the root
+    and "blog" for "blog/index.html". The original check only special-cased the
+    root, so a nested index (page "blog/index.html", loc <loc>.../blog/</loc>)
+    matched neither "blog/index.html" nor its stem "blog/index" and drew a false
+    "does not list" warning. Accept the directory form for any */index.html too.
+    """
+    forms = {page}
+    if page.endswith(".html"):
+        forms.add(page[:-5])
+    if page == "index.html" or page.endswith("/index.html"):
+        forms.add(page[: -len("index.html")].strip("/") or "index.html")
+    return bool(forms & loc_paths)
+
+
 def find_pages(site_dir):
     """All .html files under site_dir (recursive), as sorted relative paths."""
     out = []
@@ -437,13 +464,9 @@ def run_audit(repo, cfg, live, wait, as_json, offline=False):
         with open(sm, encoding="utf-8", errors="replace") as f:
             sm_text = f.read()
         locs = re.findall(r"<loc>\s*([^<]+?)\s*</loc>", sm_text)
-        loc_paths = set()
-        for loc in locs:
-            path = re.sub(r"^https?://[^/]+", "", loc).strip("/")
-            loc_paths.add(path or "index.html")
+        loc_paths = {sitemap_loc_to_path(loc) for loc in locs}
         for p in cfg["pages"]:
-            stem = p[:-5] if p.endswith(".html") else p
-            if p not in loc_paths and stem not in loc_paths and not (p == "index.html" and "" in {x.strip("/") for x in loc_paths}):
+            if not sitemap_lists_page(p, loc_paths):
                 add(WARN, "sitemap", "sitemap.xml does not list %s" % p)
     else:
         add(WARN, "sitemap", "no sitemap.xml in site dir")
