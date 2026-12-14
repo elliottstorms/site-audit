@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Blog | Example Site</title>
+  <meta name="description" content="The example site blog, one level down from the root.">
+  <meta property="og:title" content="Blog | Example Site">
+  <meta property="og:description" content="The example site blog, one level down from the root.">
+  <meta property="og:image" content="https://example.com/og.png">
+  <meta property="og:url" content="https://example.com/blog/">
+  <link rel="icon" href="/favicon.svg">
+</head>
+<body>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/about.html">About</a>
+  </nav>
+  <main>
+    <h1>Blog</h1>
+    <!-- Relative img and link from a subdir page: these resolve against this
+         page's own directory (site/blog/), not the site root. A flat fixture
+         never exercised this, which is how the site-root resolution bug hid. -->
+    <img src="diagram.svg" alt="A diagram that lives beside this page in blog/">
+    <p>Back to the <a href="../about.html">about page</a> up at the root.</p>
+  </main>
+  <footer><a href="https://example.com/">example.com</a></footer>
+</body>
+</html>

@@ -54,7 +54,9 @@ class TestResolveInternal(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.site = self.tmp.name
         os.makedirs(os.path.join(self.site, "docs"), exist_ok=True)
-        for rel in ("index.html", "about.html", "docs/index.html", "my file.html"):
+        os.makedirs(os.path.join(self.site, "blog"), exist_ok=True)
+        for rel in ("index.html", "about.html", "docs/index.html", "my file.html",
+                    "rootpic.png", "blog/post.html", "blog/pic.png"):
             with open(os.path.join(self.site, rel), "w") as f:
                 f.write("<html></html>")
 
@@ -93,6 +95,39 @@ class TestResolveInternal(unittest.TestCase):
         # Regression: href="my%20file.html" points at the real "my file.html".
         # Browsers decode it; the audit must too, or it reports a false broken link.
         self.assertTrue(sa.resolve_internal("my%20file.html", self.site))
+
+    def test_relative_link_from_subdir_resolves_against_page_dir(self):
+        # Regression (false positive): a document-relative link on a subdir page
+        # targets a sibling in that subdir, not the site root. Resolving against
+        # site_dir reported a correct link as broken and blocked a correct deploy.
+        self.assertTrue(sa.resolve_internal("pic.png", self.site, "blog/post.html"))
+
+    def test_relative_to_root_file_from_subdir_is_broken(self):
+        # Regression (false negative): "rootpic.png" exists only at the site root.
+        # A relative link to it from a subdir page points at blog/rootpic.png,
+        # which does not exist, so it must be reported broken rather than passing
+        # because a same-named file happens to sit at the root.
+        self.assertFalse(sa.resolve_internal("rootpic.png", self.site, "blog/post.html"))
+
+    def test_root_relative_link_from_subdir_resolves_against_site_root(self):
+        # A leading-slash target is always site-root-relative regardless of the
+        # page it appears on.
+        self.assertTrue(sa.resolve_internal("/rootpic.png", self.site, "blog/post.html"))
+
+    def test_dotdot_relative_from_subdir_reaches_parent(self):
+        # "../about.html" from a subdir page is a valid link to the root file.
+        self.assertTrue(sa.resolve_internal("../about.html", self.site, "blog/post.html"))
+
+    def test_escaping_relative_from_subdir_is_broken(self):
+        # "../../secret.txt" from a one-level subdir escapes site_dir; it never
+        # deploys, so the escape-boundary check must still count it broken.
+        outside = os.path.join(self.site, os.pardir, "secret.txt")
+        with open(os.path.realpath(outside), "w") as f:
+            f.write("x")
+        try:
+            self.assertFalse(sa.resolve_internal("../../secret.txt", self.site, "blog/post.html"))
+        finally:
+            os.remove(os.path.realpath(outside))
 
 
 class TestUaFor(unittest.TestCase):
