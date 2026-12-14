@@ -1,7 +1,7 @@
 {
   "site_dir": "site",
   "base_url": "https://example.com",
-  "pages": ["index.html", "about.html"],
+  "pages": ["index.html", "about.html", "blog/index.html"],
   "nav": {
     "expected_items": ["Home", "About"],
     "required_on_all_pages": true,

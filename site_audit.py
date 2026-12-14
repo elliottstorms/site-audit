@@ -176,8 +176,16 @@ def is_internal(href, base_url):
     return href
 
 
-def resolve_internal(target, site_dir):
+def resolve_internal(target, site_dir, page="index.html"):
     """True iff the internal path maps to a real file INSIDE site_dir.
+
+    `page` is the site-root-relative path of the page the link appears on (e.g.
+    "blog/post.html"). A root-relative target ("/x.png") resolves against
+    site_dir, but a document-relative target ("x.png", "../x.png") resolves
+    against the page's OWN directory, exactly as a browser does. Resolving every
+    target against site_dir instead falsely reports a correct subdirectory
+    relative link as broken (blocking a correct deploy) and lets a
+    genuinely-broken relative-to-root link pass as if the file existed.
 
     Paths that escape site_dir (e.g. ../netlify.toml) exist locally but are
     never deployed, so they must count as broken.
@@ -187,15 +195,21 @@ def resolve_internal(target, site_dir):
     # and the server serves the decoded path, so the filesystem lookup must decode too.
     # Without this, every percent-encoded link to a real file is a false "broken link".
     path = urllib.parse.unquote(target.split("#")[0].split("?")[0])
+    # A leading-slash target, and the bare "" / "/" forms, all mean the site
+    # root; everything else is relative to the page's own directory.
+    root_relative = path.startswith("/") or path in ("", "/")
     if path in ("", "/"):
         path = "index.html"
-    path = path.lstrip("/")
     root = os.path.realpath(site_dir)
-    candidates = [path]
-    if not os.path.splitext(path)[1]:
-        candidates += [path + ".html", os.path.join(path, "index.html")]
+    if root_relative:
+        base, rel = site_dir, path.lstrip("/")
+    else:
+        base, rel = os.path.join(site_dir, os.path.dirname(page)), path
+    candidates = [rel]
+    if not os.path.splitext(rel)[1]:
+        candidates += [rel + ".html", os.path.join(rel, "index.html")]
     for c in candidates:
-        fp = os.path.realpath(os.path.join(site_dir, c))
+        fp = os.path.realpath(os.path.join(base, c))
         if not fp.startswith(root + os.sep):
             continue
         if os.path.isfile(fp):
@@ -363,7 +377,7 @@ def run_audit(repo, cfg, live, wait, as_json, offline=False):
                 continue
             if kind is False:
                 externals.setdefault(href, []).append(p)
-            elif not resolve_internal(kind, site_dir) and (p, href) not in seen_broken:
+            elif not resolve_internal(kind, site_dir, p) and (p, href) not in seen_broken:
                 seen_broken.add((p, href))
                 add(FAIL, "links", "%s: broken internal link: %s" % (p, href))
         for src, _alt in pp.images:
@@ -374,7 +388,7 @@ def run_audit(repo, cfg, live, wait, as_json, offline=False):
                 continue
             if kind is False:
                 externals.setdefault(src, []).append(p)
-            elif not resolve_internal(kind, site_dir) and (p, src) not in seen_broken:
+            elif not resolve_internal(kind, site_dir, p) and (p, src) not in seen_broken:
                 seen_broken.add((p, src))
                 add(FAIL, "links", "%s: broken image src: %s" % (p, src))
 
@@ -411,7 +425,7 @@ def run_audit(repo, cfg, live, wait, as_json, offline=False):
                 add(FAIL, "og", "%s: missing %s" % (p, tag))
         og_img = pp.meta.get("og:image", "")
         kind = is_internal(og_img, base_url) if og_img else None
-        if kind not in (None, False) and not resolve_internal(kind, site_dir):
+        if kind not in (None, False) and not resolve_internal(kind, site_dir, p):
             add(FAIL, "og", "%s: og:image points to missing file: %s" % (p, og_img))
         if not pp.title.strip():
             add(FAIL, "head", "%s: empty <title>" % p)
